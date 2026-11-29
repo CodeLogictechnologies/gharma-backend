@@ -16,6 +16,11 @@ use Illuminate\Support\Str;
 
 class AuthController extends SessionController
 {
+
+    function policy()
+    {
+        return view('policy');
+    }
     function index()
     {
         return view('backend.auth.login');
