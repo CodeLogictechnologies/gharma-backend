@@ -85,6 +85,8 @@ Route::get('/', function () {
 // web.php — add this 
 
 Route::get('/login', [AuthController::class, 'index'])->name('login')->middleware('guest');
+Route::get('/privacy/policy', [AuthController::class, 'policy'])->name('policy');
+
 Route::get('admin/login', [AuthController::class, 'index'])->name('admin.login')->middleware('guest');
 
 Route::get('admin/forgotpassword', [ForgotPasswordController::class, 'index'])->name('admin.forgotpassword');
