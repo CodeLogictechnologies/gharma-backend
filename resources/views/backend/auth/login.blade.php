@@ -36,6 +36,9 @@
     <script src="../assets/vendor/js/helpers.js"></script>
     <script src="../assets/js/config.js"></script>
 
+    <!-- Cloudflare Turnstile -->
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+
     <style>
         .custom-notification {
             position: fixed;
@@ -60,6 +63,23 @@
         .input-group.is-invalid-group .form-control,
         .input-group.is-invalid-group .input-group-text {
             border-color: #dc3545 !important;
+        }
+
+        /* Turnstile captcha */
+        .turnstile-wrap {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+
+        .turnstile-wrap .cf-turnstile {
+            width: 100%;
+        }
+
+        /* Disabled sign-in button */
+        #signin-btn:disabled {
+            opacity: .6;
+            cursor: not-allowed;
         }
     </style>
 </head>
@@ -88,7 +108,6 @@
 
                         @include('layouts.include.alertMessage')
 
-                        {{-- ✅ type="submit" so Enter key works natively --}}
                         <form id="login-form" class="mb-3" action="{{ route('loginuser') }}" method="POST"
                             enctype="multipart/form-data" autocomplete="off">
                             @csrf
@@ -119,9 +138,20 @@
                                 @enderror
                             </div>
 
+                            <!-- Cloudflare Turnstile captcha -->
+                            <div class="mt-4 mb-3 turnstile-wrap">
+                                <div class="cf-turnstile"
+                                    data-sitekey="{{ config('services.turnstile.site_key') }}"
+                                    data-theme="light"
+                                    data-size="flexible"
+                                    data-callback="onCaptchaSuccess"
+                                    data-expired-callback="onCaptchaExpired"
+                                    data-error-callback="onCaptchaExpired"></div>
+                            </div>
+
                             <div class="mb-3">
-                                {{-- ✅ type="submit" — Enter key triggers this --}}
-                                <button class="btn btn-primary d-grid w-100" type="submit" id="signin-btn">
+                                <!-- Disabled until captcha is solved -->
+                                <button class="btn btn-primary d-grid w-100" type="submit" id="signin-btn" disabled>
                                     Sign in
                                 </button>
                             </div>
@@ -131,8 +161,6 @@
             </div>
         </div>
     </div>
-
-    <!-- ✅ ALL scripts inside body, before </body> -->
 
     <!-- Core JS -->
     <script src="../assets/vendor/libs/jquery/jquery.js"></script>
@@ -146,6 +174,15 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-validate/1.19.5/jquery.validate.min.js"></script>
 
     <script>
+        // Turnstile callbacks (must be global)
+        function onCaptchaSuccess() {
+            $('#signin-btn').prop('disabled', false);
+        }
+
+        function onCaptchaExpired() {
+            $('#signin-btn').prop('disabled', true);
+        }
+
         function showNotification(message, type) {
             var n = document.getElementById('customNotification');
             n.textContent = message;
@@ -158,7 +195,7 @@
 
         $(document).ready(function() {
 
-            // ✅ Password toggle
+            // Password toggle
             $('.input-group-text').on('click', function() {
                 var input = $('#password');
                 var isPassword = input.attr('type') === 'password';
@@ -166,7 +203,7 @@
                 $(this).find('i').toggleClass('bx-hide bx-show');
             });
 
-            // ✅ Validation rules
+            // Validation rules
             $('#login-form').validate({
                 rules: {
                     email: {
@@ -209,11 +246,11 @@
                     $el.removeClass('is-invalid');
                 },
 
-                // ✅ submitHandler fires on valid form submit (button click OR Enter key)
                 submitHandler: function(form) {
                     var $btn = $('#signin-btn');
                     $btn.prop('disabled', true)
                         .html('<span class="spinner-border spinner-border-sm"></span> Signing in...');
+
                     $.ajax({
                         url: $(form).attr('action'),
                         type: 'POST',
@@ -221,22 +258,21 @@
                         processData: false,
                         contentType: false,
                         success: function(res) {
-
                             if (res.type == 'success') {
                                 window.location.href = res.url;
                             } else {
                                 showNotification(res.message, 'error');
-                                $('#signin-btn').prop('disabled', false).html('Sign in');
+                                $btn.html('Sign in'); // stays disabled until captcha solved again
+                                turnstile.reset();
                             }
                         },
                         error: function(xhr) {
-                            $('#signin-btn')
-                                .prop('disabled', false)
-                                .html('Sign in');
+                            $btn.html('Sign in'); // stays disabled until captcha solved again
+                            turnstile.reset();
 
                             if (xhr.responseJSON && xhr.responseJSON.message) {
                                 showNotification(xhr.responseJSON.message, 'error');
-                            } else if (xhr.status === 422 && xhr.responseJSON.errors) {
+                            } else if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.errors) {
                                 $.each(xhr.responseJSON.errors, function(key, val) {
                                     showNotification(val[0], 'error');
                                 });

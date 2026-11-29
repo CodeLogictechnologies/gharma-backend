@@ -15,7 +15,6 @@
         content="admin,admin dashboard,admin panel,admin template,bootstrap,clean,dashboard,flat,jquery,modern,responsive,premium admin templates,responsive admin,ui,ui kit.">
 
     <!-- Favicon -->
-    <link rel="icon" href="{{ asset('backpanel/assets/images/brand-logos/favicon.ico') }}" type="image/x-icon">
 
     <!-- Main Theme Js -->
     <script src="{{ asset('backpanel/assets/js/authentication-main.js') }}"></script>
@@ -31,6 +30,9 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/fontawesome.min.css"
         integrity="sha512-d0olNN35C6VLiulAobxYHZiXJmq+vl+BGIgAxQtD5+kqudro/xNMvv2yIHAciGHpExsIbKX3iLg+0B6d0k4+ZA=="
         crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+            <link rel="shortcut icon" type="image/png" href="{{ asset('assets/img/logo/image.png') }}">
+
 
 </head>
 <style>

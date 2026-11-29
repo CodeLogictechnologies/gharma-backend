@@ -9,6 +9,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Http;
+
 
 class ForgotPasswordController extends Controller
 {
@@ -54,43 +56,53 @@ class ForgotPasswordController extends Controller
     //     return redirect('/admin/otp');
     // }
     public function isRegisteredUser(Request $request)
-{
-    try {
-        $rules = ['email' => 'required|email|max:50'];
-        $message = [
-            'email.required' => 'Email field is required',
-            'email.email' => 'Email format does not matched',
-        ];
+    {
+        try {
 
-        $validate = Validator::make($request->all(), $rules, $message);
-        if ($validate->fails()) {
-            throw new Exception($validate->errors()->first(), 1);
+            $captcha = Http::asForm()->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
+                'secret'   => config('services.turnstile.secret_key'),
+                'response' => $request->input('cf-turnstile-response'),
+                'remoteip' => $request->ip(),
+            ]);
+
+            if (! $captcha->ok() || ! $captcha->json('success')) {
+                return back()->withInput()->with('error', 'Captcha verification failed. Please try again.');
+            }
+            $rules = ['email' => 'required|email|max:50'];
+            $message = [
+                'email.required' => 'Email field is required',
+                'email.email' => 'Email format does not matched',
+            ];
+
+            $validate = Validator::make($request->all(), $rules, $message);
+            if ($validate->fails()) {
+                throw new Exception($validate->errors()->first(), 1);
+            }
+
+            $post = $request->all();
+
+            $result = DB::transaction(function () use ($post) {
+                $result = ForgotPassword::checkRegisteredEmail($post);
+                \Log::info('INSIDE TRANSACTION - result id: ' . var_export($result->id ?? 'NULL_RESULT', true));
+                if (!$result) {
+                    throw new Exception('Record does not found', 1);
+                }
+                return $result;
+            });
+
+            \Log::info('AFTER TRANSACTION - result id: ' . var_export($result->id ?? 'NULL_RESULT', true) . ' | class: ' . get_class($result));
+        } catch (QueryException $e) {
+            return redirect()->back()->with('error', 'Something went wrong: ')->withInput();
+        } catch (\Throwable $e) {
+            \Log::error('isRegisteredUser EXCEPTION: ' . $e->getMessage());
+            return redirect()->back()->with('error', $e->getMessage())->withInput();
         }
 
-        $post = $request->all();
+        session(['pwd_reset_user_id' => $result->id]);
+        \Log::info('SET pwd_reset_user_id RAW: ' . var_export($result->id, true) . ' | session id: ' . session()->getId());
 
-        $result = DB::transaction(function () use ($post) {
-            $result = ForgotPassword::checkRegisteredEmail($post);
-            \Log::info('INSIDE TRANSACTION - result id: ' . var_export($result->id ?? 'NULL_RESULT', true));
-            if (!$result) {
-                throw new Exception('Record does not found', 1);
-            }
-            return $result;
-        });
-
-        \Log::info('AFTER TRANSACTION - result id: ' . var_export($result->id ?? 'NULL_RESULT', true) . ' | class: ' . get_class($result));
-    } catch (QueryException $e) {
-        return redirect()->back()->with('error', 'Something went wrong: ')->withInput();
-    } catch (\Throwable $e) {
-        \Log::error('isRegisteredUser EXCEPTION: ' . $e->getMessage());
-        return redirect()->back()->with('error', $e->getMessage())->withInput();
+        return redirect('/admin/otp');
     }
-
-    session(['pwd_reset_user_id' => $result->id]);
-    \Log::info('SET pwd_reset_user_id RAW: ' . var_export($result->id, true) . ' | session id: ' . session()->getId());
-
-    return redirect('/admin/otp');
-}
 
     public function updatePassword(Request $request)
     {

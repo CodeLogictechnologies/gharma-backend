@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Http;
+
 
 class AuthController extends SessionController
 {
@@ -33,6 +35,18 @@ class AuthController extends SessionController
 
     function loginUser(Request $request)
     {
+        $captcha = Http::asForm()->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
+            'secret'   => config('services.turnstile.secret_key'),
+            'response' => $request->input('cf-turnstile-response'),
+            'remoteip' => $request->ip(),
+        ]);
+
+        if (! $captcha->ok() || ! $captcha->json('success')) {
+            return response()->json([
+                'type'    => 'error',
+                'message' => 'Captcha verification failed. Please try again.',
+            ], 422);
+        }
         $post = $request->all();
 
         $rules = [
