@@ -100,7 +100,7 @@ Route::middleware('auth:api')->group(function () {
     Route::post('roleCheck',          [ApiAuthController::class, 'roleCheck']);
     Route::post('refresh',         [ApiAuthController::class, 'refresh']);
     Route::get('user/detail',               [ApiAuthController::class, 'userDetail']);
-    Route::put('user/update',        [ApiAuthController::class, 'updateProfile']);
+    Route::post('user/update',        [ApiAuthController::class, 'updateProfile']);
 
     Route::post('/eswea/transaction', [TransactionController::class, 'saveEsewaTransaction']);
     Route::post('/khalti/transaction', [TransactionController::class, 'saveKhaltiTransaction']);

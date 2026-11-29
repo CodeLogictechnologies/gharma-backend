@@ -296,7 +296,7 @@ class User extends Authenticatable implements JWTSubject
                 'full_name'    => $post['full_name'],
 
                 'phone'                      => $post['phone'],
-                'address'                    => $post['address'],
+                'address'                    => $post['address'] ?? null,
                 'gender'                     => $post['gender'],
                 'type'                       => $post['type'],
                 'status'              => 'Y',             // ← add this
@@ -628,7 +628,7 @@ class User extends Authenticatable implements JWTSubject
     public static function getDataUser($post)
     {
         try {
-            return DB::table('users as u')
+            $user = DB::table('users as u')
                 ->leftJoin('profiles as p', 'p.user_id', '=', 'u.id')
                 ->select(
                     'u.name as username',
@@ -645,6 +645,34 @@ class User extends Authenticatable implements JWTSubject
                 )
                 ->where('u.id', $post['userid'])
                 ->first();
+
+
+
+            if (!$user) {
+                return null;
+            }
+
+            $roles = DB::table('roles')
+                ->join('model_has_roles', 'roles.id', '=', 'model_has_roles.role_id')
+                ->where('model_has_roles.model_id', $user->id)
+                ->select('roles.id as role_id', 'roles.name as role_name')
+                ->get();
+
+            $isWholesaler = $roles->contains(function ($r) {
+                return strtolower($r->role_name) === 'wholesaler';
+            });
+
+            $user->image = $user->image ? url('storage/profiles/' . $user->image) : null;
+
+            if ($isWholesaler) {
+                $user->pan_image = $user->pan_image ? url('storage/profiles/' . $user->pan_image) : null;
+            } else {
+                unset($user->company_name, $user->pan_number, $user->pan_image);
+            }
+
+            $user->roles = $roles;
+
+            return $user;
         } catch (Exception $e) {
             throw $e;
         }
