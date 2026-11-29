@@ -10,9 +10,7 @@
     <meta name="description" content="" />
     <link rel="stylesheet" href="https://nepalidatepicker.sajanmaharjan.com.np/v5/nepali.datepicker/css/nepali.datepicker.v5.0.6.min.css">
     <!-- Favicon -->
-    <link rel="shortcut icon"
-        href="{{ $orgLogo ? asset('storage/organizations/' . $orgLogo) : asset('erp.png') }}">
-
+    <link rel="shortcut icon" type="image/png" href="{{ asset('assets/img/logo/image.png') }}">
     <style>
         /* ── Loader ─────────────────────────────────────────────── */
         #global-loader {

@@ -11,6 +11,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Tymon\JWTAuth\Facades\JWTAuth;
+use Illuminate\Support\Facades\Http;
+
 
 class OtpController extends Controller
 {
@@ -26,7 +28,16 @@ class OtpController extends Controller
 
     public function isValidOtp(Request $request)
     {
-        // try {
+        try {
+            $captcha = Http::asForm()->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
+                'secret'   => config('services.turnstile.secret_key'),
+                'response' => $request->input('cf-turnstile-response'),
+                'remoteip' => $request->ip(),
+            ]);
+
+            if (! $captcha->ok() || ! $captcha->json('success')) {
+                return back()->with('error', 'Captcha verification failed. Please try again.');
+            }
             $rules = [
                 'otp' => 'required|min:4|max:4',
             ];
@@ -58,13 +69,13 @@ class OtpController extends Controller
                 throw new Exception('Record does not found', 1);
             }
             DB::commit();
-        // } catch (QueryException $e) {
-        //     DB::rollBack();
-        //     return redirect()->back()->with('error', 'Something went wrong: ')->withInput();
-        // } catch (Exception $e) {
-        //     DB::rollBack();
-        //     return redirect()->back()->with('error', $e->getMessage())->withInput();
-        // }
+        } catch (QueryException $e) {
+            DB::rollBack();
+            return redirect()->back()->with('error', 'Something went wrong: ')->withInput();
+        } catch (Exception $e) {
+            DB::rollBack();
+            return redirect()->back()->with('error', $e->getMessage())->withInput();
+        }
 
         return redirect('/admin/changepassword');
     }
