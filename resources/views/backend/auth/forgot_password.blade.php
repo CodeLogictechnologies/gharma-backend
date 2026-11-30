@@ -10,18 +10,9 @@
             background: #f5f5f9 !important;
         }
 
-        .custom-login {
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 24px 16px;
-            background: #f5f5f9;
-        }
-
         /* ===== Card (same as login) ===== */
         .custom-login .custom-login-box {
-            width: 100%;
+            width: 50%;
             max-width: 450px;
             background: #fff;
             border-radius: 8px;
@@ -202,7 +193,7 @@
                 <button type="submit" id="submit-btn" disabled>Submit</button>
 
                 <div class="back-to-login">
-                    <a href="{{ route('admin.login') }}">Back to login</a>
+                    <a href="{{ route('admin.login') }}">Back to Login</a>
                 </div>
             </form>
         </div>
