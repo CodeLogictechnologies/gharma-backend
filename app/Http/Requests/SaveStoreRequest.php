@@ -22,10 +22,9 @@ class SaveStoreRequest extends FormRequest
     return [
         'name'      => 'required|string|min:3|max:255',
         'phone'     => 'required|string|max:20',
-        'email'     => 'required|email|max:255',
-        'address'   => 'required|string|max:255',
-        'city'      => 'required|string|max:100',
-        'country'   => 'required|string|max:100',
+        'email'     => 'nullable|email|max:255',
+        'address'   => 'nullable|string|max:255',
+        'city'      => 'nullable|string|max:100',
         'latitude'  => 'required|numeric|between:-90,90',
         'longitude' => 'required|numeric|between:-180,180',
     ];

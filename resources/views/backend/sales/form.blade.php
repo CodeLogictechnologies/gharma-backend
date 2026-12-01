@@ -60,9 +60,10 @@
 
         <div class="row g-3 mb-3">
             <div class="col-md-3">
-                <label class="form-label">Date <span class="text-danger">*</span></label>
+                <label class="form-label">Date (YYYY-MM-DD) <span class="text-danger">*</span></label>
                 <input type="text" name="voucher_date" id="voucher_date" class="form-control" data-required
-                    autocomplete="off" value="{{ $voucher_date ?? '' }}">
+                    autocomplete="off" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD"
+                    value="{{ $voucher_date ?? '' }}">
                 <div class="invalid-feedback">Date is required.</div>
             </div>
 
@@ -315,6 +316,42 @@
             return $('<div>').text(str == null ? '' : str).html();
         }
 
+        /* ── Date: type YYYY-MM-DD, auto-dashes, validate ─────────── */
+        var DATE_MSG = 'Enter a valid date in YYYY-MM-DD format (e.g. 2022-02-02).';
+
+        function isValidIsoDate(s) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+            if (!m) return false;
+            var y = parseInt(m[1], 10);
+            var mo = parseInt(m[2], 10);
+            var d = parseInt(m[3], 10);
+            var dt = new Date(y, mo - 1, d);
+            return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+        }
+
+        function showDateError($input, msg) {
+            $input.addClass('is-invalid');
+            $input.siblings('.invalid-feedback').text(msg || DATE_MSG).show();
+        }
+
+        // Editing: trim "2022-02-02 00:00:00" to "2022-02-02"
+        $('#voucher_date').val(($('#voucher_date').val() || '').slice(0, 10));
+
+        $('#voucher_date').off('input.sdate blur.sdate')
+            .on('input.sdate', function() {
+                var d = $(this).val().replace(/\D/g, '').slice(0, 8);
+                var out = d.slice(0, 4);
+                if (d.length > 4) out += '-' + d.slice(4, 6);
+                if (d.length > 6) out += '-' + d.slice(6, 8);
+                $(this).val(out);
+            })
+            .on('blur.sdate', function() {
+                var v = $(this).val();
+                if (v !== '' && !isValidIsoDate(v)) {
+                    showDateError($(this));
+                }
+            });
+
         function addNewItemOption(item) {
             if (!item || !item.itemid) return;
 
@@ -476,10 +513,76 @@
             $tr.find('.vat-total-col').text('-');
         }
 
-        /* ── FIX: request-token guard so an in-flight/late-resolving request can never
-           clobber a row that has since been removed or re-selected to a different item,
-           and .always() guarantees the "Loading..." state is cleared no matter what
-           (success, 4xx/5xx, network error, or timeout). ── */
+        /* ═══════════════════════════════════════════════════════════════════
+           SINGLE-FLIGHT AJAX ENGINE
+           Every network request goes through a queue so that:
+             • At most ONE request is in-flight at a time (sequential).
+             • The SAME key never fires twice concurrently — extra callers
+               share the in-flight promise.
+             • The next queued task starts only after the previous one
+               resolves (success OR failure).
+           ═══════════════════════════════════════════════════════════════════ */
+        var inflight = {};        // key -> jQuery Deferred (in-flight)
+        var taskQueue = [];       // [{ run: fn }]
+        var processingQueue = false;
+
+        function enqueueTask(run) {
+            taskQueue.push(run);
+            processQueue();
+        }
+
+        function processQueue() {
+            if (processingQueue) return;
+            if (!taskQueue.length) return;
+            processingQueue = true;
+
+            var run = taskQueue.shift();
+            var done = function() {
+                processingQueue = false;
+                processQueue();
+            };
+
+            try {
+                // run() must accept a `done` callback and call it exactly once.
+                run(done);
+            } catch (err) {
+                done();
+            }
+        }
+
+        // Single-flight GET: same key → same deferred. Different keys → queued.
+        function sfGet(key, url, data, onSuccess, onFail) {
+            // If request already in-flight for this key, attach to it instead of re-firing.
+            if (inflight[key]) {
+                var existing = inflight[key];
+                existing.done(onSuccess);
+                existing.fail(onFail);
+                return;
+            }
+
+            enqueueTask(function(done) {
+                var def = $.Deferred();
+                inflight[key] = def;
+
+                $.get(url, data)
+                    .done(function(resp) {
+                        delete inflight[key];
+                        def.resolve(resp);
+                        onSuccess(resp);
+                    })
+                    .fail(function(xhr) {
+                        delete inflight[key];
+                        def.reject(xhr);
+                        onFail(xhr);
+                    })
+                    .always(function() {
+                        done();
+                    });
+            });
+        }
+
+        /* ── Variations: now goes through sfGet so duplicate requests collapse,
+           and the queue ensures only one is in-flight at a time. ── */
         var variationRequestSeq = 0;
 
         function loadVariationsForRow($tr, itemId, selectedVariationId, callback) {
@@ -496,39 +599,37 @@
 
             $varSelect.html('<option value="">Loading...</option>').prop('disabled', true);
 
-            $.get('{{ route('inventory.variations') }}', {
-                        item_id: itemId,
-                        in_stock_only: 1,
-                        _token: '{{ csrf_token() }}'
-                    })
-                .done(function(resp) {
-                    // Row was removed from the DOM, or the user picked a different item
-                    // while this request was in flight — ignore this stale response.
+            var key = 'variations|' + itemId;
+
+            sfGet(
+                key,
+                '{{ route('inventory.variations') }}', {
+                    item_id: itemId,
+                    in_stock_only: 1,
+                    _token: '{{ csrf_token() }}'
+                },
+                function(resp) {
                     if (!$.contains(document, $tr[0]) || $tr.data('variationRequestId') !== myRequestId) {
+                        if (typeof callback === 'function') callback();
                         return;
                     }
-
                     var html = '<option value="">-- None --</option>';
                     $.each(resp || [], function(i, v) {
                         var sel = (selectedVariationId && String(selectedVariationId) === String(v.id)) ? 'selected' : '';
                         html += '<option value="' + v.id + '" ' + sel + '>' + (v.attribute ? v.attribute + ': ' : '') + v.value + '</option>';
                     });
                     $varSelect.html(html);
-                })
-                .fail(function() {
-                    if (!$.contains(document, $tr[0]) || $tr.data('variationRequestId') !== myRequestId) {
-                        return;
-                    }
-                    $varSelect.html('<option value="">Failed to load — click to retry</option>');
-                })
-                .always(function() {
-                    // Guarantees the dropdown is never left stuck on "Loading..." even if
-                    // something above throws or the request errors in an unexpected shape.
+                    $varSelect.prop('disabled', false);
+                    if (typeof callback === 'function') callback();
+                },
+                function() {
                     if ($.contains(document, $tr[0]) && $tr.data('variationRequestId') === myRequestId) {
+                        $varSelect.html('<option value="">Failed to load — click to retry</option>');
                         $varSelect.prop('disabled', false);
                     }
                     if (typeof callback === 'function') callback();
-                });
+                }
+            );
         }
 
         function syncProductCodeSelect($tr, itemId, variationId) {
@@ -553,79 +654,95 @@
                 'Rate with Discount/<br>per unit </br><span class="text-danger">*</span>');
         }
 
-        /* ── Restrict Item / Product Code dropdowns to wholesale-enabled items when a wholesaler customer is selected ── */
-        function refreshItemFilterForAllRows() {
-            var wholesaleOnly = getCustomerType() === 'wholesaler';
-
-            $('#itemRows tr.item-row').each(function() {
-                var $tr = $(this);
-                var $itemSelect = $tr.find('.item-select');
-                var $pcSelect = $tr.find('.product-code-select');
-                var currentItemId = $itemSelect.val();
-                var currentPcVal = $pcSelect.val();
-
-                var itemStillValid = !wholesaleOnly || !currentItemId ||
-                    (itemsMeta[currentItemId] && itemsMeta[currentItemId].is_wholesale === 'Y');
-                var pcStillValid = !wholesaleOnly || !currentPcVal ||
-                    (productCodeMeta[currentPcVal] && productCodeMeta[currentPcVal].is_wholesale === 'Y');
-
-                $itemSelect.select2('destroy').html(buildItemOptionsHtml(wholesaleOnly));
-                $pcSelect.select2('destroy').html(buildProductCodeOptionsHtml(wholesaleOnly));
-
-                if (itemStillValid && currentItemId) {
-                    $itemSelect.val(currentItemId);
-                }
-                if (pcStillValid && currentPcVal) {
-                    $pcSelect.val(currentPcVal);
-                }
-
-                initItemSelect($tr);
-                initProductCodeSelect($tr);
-
-                if (!itemStillValid) {
-                    $tr.data('lastItemId', '');
-                    $tr.data('lastProductCode', '');
-                    applyItemTaxInfo($tr, '');
-                    loadVariationsForRow($tr, '', null);
-                    $tr.find('.rate-input').val('');
-                    $tr.find('.discount-col').text('-');
-                    $tr.data('exciseUnit', 0);
-                    $tr.data('vatUnit', 0);
-                    $tr.find('.excise-amount-input').val(0);
-                    $tr.find('.vat-amount-input').val(0);
-                    $tr.find('.vat-total-col').text('-');
-                    $tr.find('.excise-col').text('-');
-                }
-            });
-
-            recalcAll();
-        }
-
+        /* ── Pricing: single-flight too, so a rapid row loop can't fire N parallel GETs ── */
         function fetchPricing(itemId, variationId, callback) {
-            var key = itemId + '|' + (variationId || '');
+            var key = 'price|' + itemId + '|' + (variationId || '');
             if (priceCache[key]) {
                 callback(priceCache[key]);
                 return;
             }
-            $.get('{{ route('sales.item-price') }}', {
-                        item_id: itemId,
-                        variation_id: variationId || '',
-                        exclude_ordermasterid: $('#salesVoucherForm input[name="id"]').val() || '',
-                        _token: '{{ csrf_token() }}'
-                    })
-                .done(function(resp) {
+            sfGet(
+                key,
+                '{{ route('sales.item-price') }}', {
+                    item_id: itemId,
+                    variation_id: variationId || '',
+                    exclude_ordermasterid: $('#salesVoucherForm input[name="id"]').val() || '',
+                    _token: '{{ csrf_token() }}'
+                },
+                function(resp) {
                     priceCache[key] = resp;
                     callback(resp);
-                })
-                .fail(function() {
+                },
+                function() {
                     callback(null);
-                });
+                }
+            );
         }
 
-               /* ── FIX: wholesale rows now compute excise/VAT off the matched tier price
-           when a tier matches. When NO tier covers the entered quantity, fall back to
-           retailer pricing (passed in as retailerPricing) so the row behaves like the
-           retail flow instead of going blank. ── */
+        /* ── Restrict Item / Product Code dropdowns to wholesale-enabled items when a
+           wholesaler customer is selected. Re-entrancy + debounce so a burst of
+           customer-change events → ONE refresh run. ── */
+        var refreshDebounceTimer = null;
+        var refreshRunning = false;
+
+        function refreshItemFilterForAllRows() {
+            // Collapse rapid successive calls into a single run.
+            if (refreshDebounceTimer) clearTimeout(refreshDebounceTimer);
+            refreshDebounceTimer = setTimeout(function() {
+                refreshDebounceTimer = null;
+                if (refreshRunning) return; // guard against re-entry
+                refreshRunning = true;
+
+                var wholesaleOnly = getCustomerType() === 'wholesaler';
+
+                $('#itemRows tr.item-row').each(function() {
+                    var $tr = $(this);
+                    var $itemSelect = $tr.find('.item-select');
+                    var $pcSelect = $tr.find('.product-code-select');
+                    var currentItemId = $itemSelect.val();
+                    var currentPcVal = $pcSelect.val();
+
+                    var itemStillValid = !wholesaleOnly || !currentItemId ||
+                        (itemsMeta[currentItemId] && itemsMeta[currentItemId].is_wholesale === 'Y');
+                    var pcStillValid = !wholesaleOnly || !currentPcVal ||
+                        (productCodeMeta[currentPcVal] && productCodeMeta[currentPcVal].is_wholesale === 'Y');
+
+                    $itemSelect.select2('destroy').html(buildItemOptionsHtml(wholesaleOnly));
+                    $pcSelect.select2('destroy').html(buildProductCodeOptionsHtml(wholesaleOnly));
+
+                    if (itemStillValid && currentItemId) {
+                        $itemSelect.val(currentItemId);
+                    }
+                    if (pcStillValid && currentPcVal) {
+                        $pcSelect.val(currentPcVal);
+                    }
+
+                    initItemSelect($tr);
+                    initProductCodeSelect($tr);
+
+                    if (!itemStillValid) {
+                        $tr.data('lastItemId', '');
+                        $tr.data('lastProductCode', '');
+                        applyItemTaxInfo($tr, '');
+                        loadVariationsForRow($tr, '', null);
+                        $tr.find('.rate-input').val('');
+                        $tr.find('.discount-col').text('-');
+                        $tr.data('exciseUnit', 0);
+                        $tr.data('vatUnit', 0);
+                        $tr.find('.excise-amount-input').val(0);
+                        $tr.find('.vat-amount-input').val(0);
+                        $tr.find('.vat-total-col').text('-');
+                        $tr.find('.excise-col').text('-');
+                    }
+                });
+
+                recalcAll();
+                refreshRunning = false;
+            }, 60);
+        }
+
+        /* ── Wholesale rows: compute excise/VAT off the matched tier price.
+           When NO tier covers the entered quantity, fall back to retailer pricing. ── */
         function applyWholesaleRateForGroup(itemId, variationId, tiers, retailerPricing) {
             var $rows = $('#itemRows tr.item-row').filter(function() {
                 return $(this).find('.item-select').val() === itemId &&
@@ -775,8 +892,7 @@
             return '-';
         }
 
-        /* ── FIX: wholesaler branch now just delegates to applyWholesaleRateForGroup(),
-           which itself sets discount/excise/vat data — no more hard-coded "-" here. ── */
+        /* ── Wholesaler branch delegates to applyWholesaleRateForGroup(). ── */
         function applyAutoRate($tr) {
             var itemId = $tr.find('.item-select').val();
             var variationId = $tr.find('.variation-select').val();
@@ -793,15 +909,13 @@
 
             fetchPricing(itemId, variationId, function(pricing) {
                 if (!pricing) return;
+                if (!$.contains(document, $tr[0])) return;
 
                 $tr.data('remaining', pricing.remaining);
                 validateQtyAgainstStock($tr);
 
-                                if (customerType === 'wholesaler') {
+                if (customerType === 'wholesaler') {
                     applyWholesaleRateForGroup(itemId, variationId, pricing.wholesale_tiers || [], pricing.retailer);
-                    // discount/excise/vat for wholesale rows are computed inside
-                    // applyWholesaleRateForGroup(): tier price when a tier matches,
-                    // otherwise falling back to retailer pricing.
                 } else if (pricing.retailer) {
                     var sp = round2((parseFloat(pricing.retailer.price) || 0) -
                         (parseFloat(pricing.retailer.discount_total) || 0));
@@ -937,7 +1051,7 @@
             infoVat = round2(infoVat);
 
             var taxableAmount = round2(afterBillDiscount + infoExcise);
-var total = round2(taxableAmount + infoVat);
+            var total = round2(taxableAmount + infoVat);
 
             $('#subtotalDisplay').text(subtotal.toFixed(2));
             $('#subtotalInput').val(subtotal.toFixed(2));
@@ -984,6 +1098,9 @@ var total = round2(taxableAmount + infoVat);
 
             $tr.data('lastItemId', itemId);
             applyItemTaxInfo($tr, itemId);
+            // Only load variations here — do NOT chain applyAutoRate until variations
+            // come back and the user (or prefill) selects one. The variation-change
+            // handler will trigger applyAutoRate.
             loadVariationsForRow($tr, itemId, null);
             syncProductCodeSelect($tr, itemId, null);
             recalcAll();
@@ -997,7 +1114,7 @@ var total = round2(taxableAmount + infoVat);
             applyAutoRate($tr);
         });
 
-        /* ── FIX: allow clicking the "Failed to load — click to retry" option to retry ── */
+        /* ── Allow clicking the "Failed to load — click to retry" option to retry ── */
         $(document).on('mousedown', '.variation-select', function() {
             var $select = $(this);
             if ($select.find('option:selected').text() === 'Failed to load — click to retry') {
@@ -1119,6 +1236,9 @@ var total = round2(taxableAmount + infoVat);
             updateRateColumnHeader();
             updateBillTypeOptions();
             refreshItemFilterForAllRows();
+            // Single consolidated pricing pass after the refresh settles.
+            // Each row's fetchPricing is single-flighted, so identical item/variation
+            // pairs across rows share ONE network request.
             $('#itemRows tr.item-row').each(function() {
                 applyAutoRate($(this));
             });
@@ -1192,6 +1312,9 @@ var total = round2(taxableAmount + infoVat);
             $form.find('.is-invalid').removeClass('is-invalid');
             $form.find('.invalid-feedback').hide();
 
+            // reset date message (it can be changed by the format check)
+            $('#voucher_date').siblings('.invalid-feedback').text('Date is required.');
+
             $form.find('[data-required]').each(function() {
                 if (!$(this).val() || !String($(this).val()).trim()) {
                     $(this).addClass('is-invalid');
@@ -1199,6 +1322,14 @@ var total = round2(taxableAmount + infoVat);
                     valid = false;
                 }
             });
+
+            // date must be a real YYYY-MM-DD date
+            var $date = $('#voucher_date');
+            var dateVal = $date.val();
+            if (dateVal !== '' && !isValidIsoDate(dateVal)) {
+                showDateError($date);
+                valid = false;
+            }
 
             if ($('#itemRows tr.item-row').length === 0) {
                 showNotification('At least one item is required.', 'error');

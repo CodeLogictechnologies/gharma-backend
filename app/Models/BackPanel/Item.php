@@ -882,16 +882,16 @@ class Item extends Model
                 $query->where('is_wholesale', 'Y');
             }
 
-            if ($inStockOnly) {
-                // Items without any variation have no stock/remaining concept in this system
-                // (see Inventory > Stock, which is variation-based), so they're excluded here.
-                $inStockVariationIds = Itemvariation::inStockVariationIds($post['orgid']);
-                $eligibleItemIds = DB::table('itemvariations')
-                    ->whereIn('id', $inStockVariationIds)
-                    ->pluck('item_id')
-                    ->unique();
-                $query->whereIn('id', $eligibleItemIds);
-            }
+            // if ($inStockOnly) {
+            //     // Items without any variation have no stock/remaining concept in this system
+            //     // (see Inventory > Stock, which is variation-based), so they're excluded here.
+            //     $inStockVariationIds = Itemvariation::inStockVariationIds($post['orgid']);
+            //     $eligibleItemIds = DB::table('itemvariations')
+            //         ->whereIn('id', $inStockVariationIds)
+            //         ->pluck('item_id')
+            //         ->unique();
+            //     $query->whereIn('id', $eligibleItemIds);
+            // }
 
             return $query->get();
         } catch (Exception $e) {

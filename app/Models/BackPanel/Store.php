@@ -28,7 +28,6 @@ class Store extends Model
                 'address'   => $post['address'],
                 'email'     => $post['email'],
                 'city'      => $post['city'],
-                'country'   => $post['country'],
                 'orgid'     => $post['orgid'],
                 'latitude'  => !empty($post['latitude'])  ? (float) preg_replace('/[^0-9.\-]/', '', $post['latitude'])  : null,
                 'longitude' => !empty($post['longitude']) ? (float) preg_replace('/[^0-9.\-]/', '', $post['longitude']) : null,
