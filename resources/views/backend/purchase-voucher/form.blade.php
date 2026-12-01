@@ -21,8 +21,9 @@
 
         <div class="row g-3 mb-3">
             <div class="col-md-3">
-                <label class="form-label">Date <span class="text-danger">*</span></label>
+                <label class="form-label">Date (YYYY-MM-DD) <span class="text-danger">*</span></label>
                 <input type="text" name="voucher_date" id="voucher_date" class="form-control" autocomplete="off"
+                    inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD"
                     value="{{ $voucher_date ?? '' }}" data-required>
                 <div class="invalid-feedback">Date is required.</div>
             </div>
@@ -86,21 +87,90 @@
             #pvItemsTable input[type=number] {
                 -moz-appearance: textfield;
             }
+
+            /* ── Compact items table: small font, small padding, one line per row ── */
+            #pvItemsTable {
+                width: 100%;
+                table-layout: fixed;
+                font-size: 12px;
+            }
+
+            #pvItemsTable th,
+            #pvItemsTable td {
+                padding: 0.25rem 0.3rem;
+                font-size: 12px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                vertical-align: middle;
+            }
+
+            #pvItemsTable .form-control,
+            #pvItemsTable .form-select {
+                font-size: 12px;
+                padding: 0.2rem 0.35rem;
+                min-height: 0;
+                height: auto;
+                line-height: 1.4;
+            }
+
+            #pvItemsTable .form-select {
+                padding-right: 1.4rem;
+                background-position: right 0.4rem center;
+                background-size: 12px 10px;
+            }
+
+            #pvItemsTable .btn-icon {
+                padding: 0.15rem 0.3rem;
+                font-size: 12px;
+                line-height: 1.2;
+            }
+
+            #pvItemsTable .select2-container {
+                max-width: 100%;
+            }
+
+            #pvItemsTable .select2-container--bootstrap-5 .select2-selection {
+                min-height: 0;
+                font-size: 12px;
+                padding: 0.2rem 1.4rem 0.2rem 0.35rem;
+                line-height: 1.4;
+                background-position: right 0.4rem center;
+                background-size: 12px 10px;
+            }
+
+            #pvItemsTable .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered {
+                padding: 0;
+                line-height: 1.4;
+                font-size: 12px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .pv-small-dropdown,
+            .pv-small-dropdown .select2-results__option,
+            .pv-small-dropdown .select2-search__field {
+                font-size: 12px;
+            }
+
+            .pv-small-dropdown .select2-results__option {
+                padding: 0.25rem 0.5rem;
+            }
         </style>
-        <div class="table-responsive">
-            <table class="table table-bordered align-middle" id="pvItemsTable"
-                style="min-width:1480px; table-layout:fixed;">
+        <div>
+            <table class="table table-bordered align-middle mb-0" id="pvItemsTable">
                 <colgroup>
-                    <col style="width:40px;">
-                    <col style="width:160px;">
-                    <col style="width:190px;">
-                    <col style="width:170px;">
-                    <col style="width:130px;">
-                    <col style="width:140px;">
-                    <col style="width:160px;">
-                    <col style="width:130px;">
-                    <col style="width:140px;">
-                    <col style="width:60px;">
+                    <col style="width:3%;">
+                    <col style="width:13%;">
+                    <col style="width:20%;">
+                    <col style="width:14%;">
+                    <col style="width:8%;">
+                    <col style="width:9%;">
+                    <col style="width:11%;">
+                    <col style="width:9%;">
+                    <col style="width:10%;">
+                    <col style="width:3%;">
                 </colgroup>
                 <thead class="table-light">
                     <tr class="text-nowrap">
@@ -112,7 +182,7 @@
                         <th>Rate <span class="text-danger">*</span></th>
                         <th>Amount</th>
                         <th>
-                            <select id="headerVatSelect" class="form-select form-select-sm mt-1">
+                            <select id="headerVatSelect" class="form-select form-select-sm">
                                 <option value="">VAT</option>
                                 <option value="{{ config('vat.non-taxable') }}">VAT {{ config('vat.non-taxable') }}%</option>
                                 @foreach (config('vat.taxable') as $rate)
@@ -128,7 +198,7 @@
             </table>
         </div>
 
-        <button type="button" class="btn btn-outline-primary btn-sm mb-3" id="addItemRowBtn">
+        <button type="button" class="btn btn-outline-primary btn-sm my-3" id="addItemRowBtn">
             <i class="bx bx-plus me-1"></i> Add Item
         </button>
 
@@ -258,6 +328,40 @@
             return $('<div>').text(str == null ? '' : str).html();
         }
 
+        /* ── Date: type YYYY-MM-DD, auto-dashes, validate ─────────── */
+        function isValidIsoDate(s) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+            if (!m) return false;
+            var y = parseInt(m[1], 10);
+            var mo = parseInt(m[2], 10);
+            var d = parseInt(m[3], 10);
+            var dt = new Date(y, mo - 1, d);
+            return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+        }
+
+        function showDateError($input, msg) {
+            $input.addClass('is-invalid');
+            $input.siblings('.invalid-feedback').text(msg).show();
+        }
+
+        // Editing: trim "2022-02-02 00:00:00" to "2022-02-02"
+        $('#voucher_date').val(($('#voucher_date').val() || '').slice(0, 10));
+
+        $('#voucher_date').on('input', function() {
+            var d = $(this).val().replace(/\D/g, '').slice(0, 8);
+            var out = d.slice(0, 4);
+            if (d.length > 4) out += '-' + d.slice(4, 6);
+            if (d.length > 6) out += '-' + d.slice(6, 8);
+            $(this).val(out);
+        });
+
+        $('#voucher_date').on('blur', function() {
+            var v = $(this).val();
+            if (v !== '' && !isValidIsoDate(v)) {
+                showDateError($(this), 'Enter a valid date in YYYY-MM-DD format (e.g. 2022-02-02).');
+            }
+        });
+
         function addNewItemOption(item) {
             if (!item || !item.itemid) return;
 
@@ -313,6 +417,7 @@
                 placeholder: '-- Item --',
                 width: '100%',
                 dropdownParent: $('#pvModal'),
+                dropdownCssClass: 'pv-small-dropdown',
                 minimumResultsForSearch: 0,
                 matcher: itemSelectMatcher
             });
@@ -331,6 +436,7 @@
                 placeholder: '-- Product Code --',
                 width: '100%',
                 dropdownParent: $('#pvModal'),
+                dropdownCssClass: 'pv-small-dropdown',
                 minimumResultsForSearch: 0,
                 matcher: productCodeSelectMatcher
             });
@@ -691,6 +797,9 @@
             $form.find('.is-invalid').removeClass('is-invalid');
             $form.find('.invalid-feedback').hide();
 
+            // reset date message (it can be changed by the format check)
+            $('#voucher_date').siblings('.invalid-feedback').text('Date is required.');
+
             $form.find('[data-required]').each(function() {
                 if (!$(this).val() || !String($(this).val()).trim()) {
                     $(this).addClass('is-invalid');
@@ -698,6 +807,14 @@
                     valid = false;
                 }
             });
+
+            // date must be a real YYYY-MM-DD date
+            var $date = $('#voucher_date');
+            var dateVal = $date.val();
+            if (dateVal !== '' && !isValidIsoDate(dateVal)) {
+                showDateError($date, 'Enter a valid date in YYYY-MM-DD format (e.g. 2022-02-02).');
+                valid = false;
+            }
 
             if ($('#itemRows tr.item-row').length === 0) {
                 showNotification('At least one item is required.', 'error');

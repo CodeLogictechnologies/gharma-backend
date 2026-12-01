@@ -18,18 +18,12 @@
 
         <div class="row g-3 mb-3">
             <div class="col-md-3">
-                <label class="form-label">Date <span class="text-danger">*</span></label>
+                <label class="form-label">Date (YYYY-MM-DD) <span class="text-danger">*</span></label>
                 <input type="text" name="return_date" id="return_date" class="form-control" data-required
+                    autocomplete="off" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD"
                     value="{{ $return_date ?? '' }}">
                 <div class="invalid-feedback">Date is required.</div>
             </div>
-
-            <!-- <div class="col-md-3">
-                <label class="form-label">Credit Note No. <span class="text-danger">*</span></label>
-                <input type="text" name="credit_note_no" class="form-control" placeholder="e.g. CN-001"
-                    value="{{ $credit_note_no ?? '' }}" data-required>
-                <div class="invalid-feedback">Credit Note No. is required.</div>
-            </div> -->
 
             <div class="col-md-3">
                 <label class="form-label">Against Voucher <span class="text-danger">*</span></label>
@@ -50,7 +44,6 @@
                 <input type="text" id="customerNameDisplay" class="form-control" readonly
                     placeholder="-- Select a voucher --" value="{{ $customer_name ?? '' }}">
             </div>
-
         </div>
 
         <div class="row g-3 mb-3">
@@ -71,7 +64,62 @@
             #srItemsTable input[type=number] {
                 -moz-appearance: textfield;
             }
+
+            /* ── Compact items table: small font, small padding, one line per row ── */
+            #srItemsTable {
+                width: 100%;
+                table-layout: fixed;
+                font-size: 12px;
+            }
+
+            #srItemsTable th,
+            #srItemsTable td {
+                padding: 0.25rem 0.3rem;
+                font-size: 12px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                vertical-align: middle;
+            }
+
+            #srItemsTable .form-control,
+            #srItemsTable .form-select {
+                font-size: 12px;
+                padding: 0.2rem 0.35rem;
+                min-height: 0;
+                height: auto;
+                line-height: 1.4;
+            }
+
+            #srItemsTable .form-select {
+                padding-right: 1.4rem;
+                background-position: right 0.4rem center;
+                background-size: 12px 10px;
+            }
+
+            /* Read-only product code box: mimics a compact select2/input, not a disabled input */
+            #srItemsTable .product-code-display {
+                font-size: 12px;
+                padding: 0.2rem 0.35rem;
+                line-height: 1.4;
+                background-color: #f8f9fa;
+                color: #495057;
+                border: 1px solid #ced4da;
+                border-radius: 0.375rem;
+                min-height: 0;
+                height: auto;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                cursor: default;
+            }
+
+            #srItemsTable .product-code-display:focus {
+                box-shadow: none;
+                border-color: #ced4da;
+            }
         </style>
+
         <div class="table-responsive">
             <table class="table table-bordered align-middle" id="srItemsTable"
                 style="min-width:1010px; table-layout:fixed;">
@@ -106,28 +154,6 @@
             <div class="col-md-5">
                 <table class="table table-bordered mb-0">
                     <tbody>
-                        {{-- <tr>
-                            <th>Subtotal</th>
-                            <td class="text-end" id="subtotalDisplay">0.00</td>
-                        </tr>
-                        <tr>
-                            <th>
-                                Bill Discount
-                                <input type="number" name="bill_discount_percent" id="billDiscountPercent"
-                                    class="form-control form-control-sm d-inline-block ms-2" style="width:80px;"
-                                    min="0" max="100" step="0.01"
-                                    value="{{ $bill_discount_percent ?? 0 }}" readonly> %
-                            </th>
-                            <td class="text-end" id="discountAmountDisplay">0.00</td>
-                        </tr>
-                        <tr>
-                            <th>Taxable Amount</th>
-                            <td class="text-end" id="taxableAmountDisplay">0.00</td>
-                        </tr>
-                        <tr>
-                            <th>VAT Amount</th>
-                            <td class="text-end" id="vatAmountDisplay">0.00</td>
-                        </tr> --}}
                         <tr class="fw-bold">
                             <th>Total</th>
                             <td class="text-end" id="totalDisplay">0.00</td>
@@ -193,11 +219,47 @@
             return Math.round((n + Number.EPSILON) * 100) / 100;
         }
 
+        /* ── Date: type YYYY-MM-DD, auto-dashes, validate ─────────── */
+        var DATE_MSG = 'Enter a valid date in YYYY-MM-DD format (e.g. 2022-02-02).';
+
+        function isValidIsoDate(s) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+            if (!m) return false;
+            var y = parseInt(m[1], 10);
+            var mo = parseInt(m[2], 10);
+            var d = parseInt(m[3], 10);
+            var dt = new Date(y, mo - 1, d);
+            return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+        }
+
+        function showDateError($input, msg) {
+            $input.addClass('is-invalid');
+            $input.siblings('.invalid-feedback').text(msg || DATE_MSG).show();
+        }
+
+        // Editing: trim "2022-02-02 00:00:00" to "2022-02-02"
+        $('#return_date').val(($('#return_date').val() || '').slice(0, 10));
+
+        $('#return_date').off('input.srdate blur.srdate')
+            .on('input.srdate', function() {
+                var d = $(this).val().replace(/\D/g, '').slice(0, 8);
+                var out = d.slice(0, 4);
+                if (d.length > 4) out += '-' + d.slice(4, 6);
+                if (d.length > 6) out += '-' + d.slice(6, 8);
+                $(this).val(out);
+            })
+            .on('blur.srdate', function() {
+                var v = $(this).val();
+                if (v !== '' && !isValidIsoDate(v)) {
+                    showDateError($(this));
+                }
+            });
+
         function rowTemplate(idx) {
             return '' +
                 '<tr class="item-row align-middle" data-index="' + idx + '">' +
                 '<td class="row-no">' + (idx + 1) + '</td>' +
-                '<td><input type="text" class="form-control product-code-display" readonly disabled value="-"></td>' +
+                '<td><input type="text" class="form-control product-code-display" readonly value="-"></td>' +
                 '<td>' +
                 '<select class="form-select item-select" data-required disabled>' + itemOptionsHtml + '</select>' +
                 '<input type="hidden" name="items[' + idx + '][item_id]" class="item-id-hidden">' +
@@ -424,6 +486,9 @@
             $form.find('.is-invalid').removeClass('is-invalid');
             $form.find('.invalid-feedback').hide();
 
+            // reset date message (it can be changed by the format check)
+            $('#return_date').siblings('.invalid-feedback').text('Date is required.');
+
             $form.find('[data-required]').each(function() {
                 if (!$(this).val() || !String($(this).val()).trim()) {
                     $(this).addClass('is-invalid');
@@ -431,6 +496,14 @@
                     valid = false;
                 }
             });
+
+            // date must be a real YYYY-MM-DD date
+            var $date = $('#return_date');
+            var dateVal = $date.val();
+            if (dateVal !== '' && !isValidIsoDate(dateVal)) {
+                showDateError($date);
+                valid = false;
+            }
 
             if (!$('#customerIdInput').val()) {
                 showNotification('Please select a voucher with a valid customer.', 'error');

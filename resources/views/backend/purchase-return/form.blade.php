@@ -20,10 +20,15 @@
         @endif
 
         <div class="row g-3 mb-3">
+
+
             <div class="col-md-3">
-                <label class="form-label">Date <span class="text-danger">*</span></label>
-                <input type="text" name="return_date" id="return_date_np" class="form-control" autocomplete="off"
-                    value="{{ $return_date ?? '' }}" data-required>
+                <label class="form-label">Date (YYYY-MM-DD) <span class="text-danger">*</span></label>
+                <div class="position-relative">
+                    <input type="text" name="return_date" id="return_date_np" class="form-control" autocomplete="off"
+                        inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" value="{{ $return_date ?? '' }}"
+                        data-required>
+                </div>
                 <div class="invalid-feedback">Date is required.</div>
             </div>
 
@@ -81,21 +86,58 @@
             #prItemsTable input[type=number] {
                 -moz-appearance: textfield;
             }
+
+            /* ── Compact items table: small font, small padding, one line per row ── */
+            #prItemsTable {
+                width: 100%;
+                table-layout: fixed;
+                font-size: 12px;
+            }
+
+            #prItemsTable th,
+            #prItemsTable td {
+                padding: 0.25rem 0.3rem;
+                font-size: 12px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                vertical-align: middle;
+            }
+
+            #prItemsTable .form-control,
+            #prItemsTable .form-select {
+                font-size: 12px;
+                padding: 0.2rem 0.35rem;
+                min-height: 0;
+                height: auto;
+                line-height: 1.4;
+            }
+
+            #prItemsTable .form-select {
+                padding-right: 1.4rem;
+                background-position: right 0.4rem center;
+                background-size: 12px 10px;
+            }
+
+            #prItemsTable .btn-icon {
+                padding: 0.15rem 0.3rem;
+                font-size: 12px;
+                line-height: 1.2;
+            }
         </style>
-        <div class="table-responsive">
-            <table class="table table-bordered align-middle" id="prItemsTable"
-                style="min-width:1110px; table-layout:fixed;">
+        <div>
+            <table class="table table-bordered align-middle mb-3" id="prItemsTable">
                 <colgroup>
-                    <col style="width:40px;">
-                    <col style="width:150px;">
-                    <col style="width:210px;">
-                    <col style="width:190px;">
-                    <col style="width:100px;">
-                    <col style="width:110px;">
-                    <col style="width:110px;">
-                    <col style="width:90px;">
-                    <col style="width:140px;">
-                    <col style="width:60px;">
+                    <col style="width:3%;">
+                    <col style="width:13%;">
+                    <col style="width:21%;">
+                    <col style="width:15%;">
+                    <col style="width:8%;">
+                    <col style="width:9%;">
+                    <col style="width:10%;">
+                    <col style="width:7%;">
+                    <col style="width:11%;">
+                    <col style="width:3%;">
                 </colgroup>
                 <thead class="table-light">
                     <tr class="text-nowrap">
@@ -177,6 +219,42 @@
                     width: '100%',
                     dropdownParent: $('#prModal')
                 });
+            });
+
+        /* ── Date: type YYYY-MM-DD, auto-dashes, validate ─────────── */
+        var DATE_MSG = 'Enter a valid date in YYYY-MM-DD format (e.g. 2022-02-02).';
+
+        function isValidIsoDate(s) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+            if (!m) return false;
+            var y = parseInt(m[1], 10);
+            var mo = parseInt(m[2], 10);
+            var d = parseInt(m[3], 10);
+            var dt = new Date(y, mo - 1, d);
+            return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+        }
+
+        function showDateError($input, msg) {
+            $input.addClass('is-invalid');
+            $input.siblings('.invalid-feedback').text(msg || DATE_MSG).show();
+        }
+
+        // Editing: trim "2022-02-02 00:00:00" to "2022-02-02"
+        $('#return_date_np').val(($('#return_date_np').val() || '').slice(0, 10));
+
+        $('#return_date_np').off('input.rdate blur.rdate')
+            .on('input.rdate', function() {
+                var d = $(this).val().replace(/\D/g, '').slice(0, 8);
+                var out = d.slice(0, 4);
+                if (d.length > 4) out += '-' + d.slice(4, 6);
+                if (d.length > 6) out += '-' + d.slice(6, 8);
+                $(this).val(out);
+            })
+            .on('blur.rdate', function() {
+                var v = $(this).val();
+                if (v !== '' && !isValidIsoDate(v)) {
+                    showDateError($(this));
+                }
             });
 
         var itemsMeta = {};
@@ -495,6 +573,9 @@
             $form.find('.is-invalid').removeClass('is-invalid');
             $form.find('.invalid-feedback').hide();
 
+            // reset date message (it can be changed by the format check)
+            $('#return_date_np').siblings('.invalid-feedback').text('Date is required.');
+
             $form.find('[data-required]').each(function() {
                 if (!$(this).val() || !String($(this).val()).trim()) {
                     $(this).addClass('is-invalid');
@@ -502,6 +583,14 @@
                     valid = false;
                 }
             });
+
+            // date must be a real YYYY-MM-DD date
+            var $date = $('#return_date_np');
+            var dateVal = $date.val();
+            if (dateVal !== '' && !isValidIsoDate(dateVal)) {
+                showDateError($date);
+                valid = false;
+            }
 
             if ($('#itemRows tr.item-row').length === 0) {
                 showNotification('At least one item is required.', 'error');

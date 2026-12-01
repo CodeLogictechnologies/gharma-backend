@@ -284,11 +284,11 @@ class ItemController extends Controller
                 )
                 ->where('id', $itemId)
                 ->first();
-        } catch (QueryException $e) {
-            DB::rollBack();
-            \Log::error('Item save QueryException: ' . $e->getMessage());
-            $type    = 'error';
-            $message = $this->queryMessage;
+        // } catch (QueryException $e) {
+        //     DB::rollBack();
+        //     \Log::error('Item save QueryException: ' . $e->getMessage());
+        //     $type    = 'error';
+        //     $message = $this->queryMessage;
         } catch (Exception $e) {
             DB::rollBack();
             \Log::error('Item save Exception: ' . $e->getMessage());

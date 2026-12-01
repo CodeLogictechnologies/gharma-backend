@@ -246,7 +246,7 @@ class ApiAuthController extends Controller
 
             return response()->json([
                 'type' => 'success',
-                'message' => 'Successfully logged out.',
+                'message' => 'Successfpully logged out.',
             ]);
         } catch (JWTException $e) {
             return response()->json([

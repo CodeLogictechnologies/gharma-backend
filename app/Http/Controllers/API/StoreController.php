@@ -12,7 +12,7 @@ class StoreController extends Controller
 {
     public function list(Request $request)
     {
-        // try {
+        try {
         $data = Store::getList();
 
         return response()->json([
@@ -21,17 +21,17 @@ class StoreController extends Controller
             'data'    => $data,
         ], 200);
 
-        // } catch (QueryException $e) {
-        //     return response()->json([
-        //         'type'    => 'error',
-        //         'message' => 'Database error. Please try again.',
-        //     ], 500);
-        // } catch (Exception $e) {
-        //     return response()->json([
-        //         'type'    => 'error',
-        //         'message' => $e->getMessage(),
-        //     ], 500);
-        // }
+        } catch (QueryException $e) {
+            return response()->json([
+                'type'    => 'error',
+                'message' => 'Database error. Please try again.',
+            ], 500);
+        } catch (Exception $e) {
+            return response()->json([
+                'type'    => 'error',
+                'message' => $e->getMessage(),
+            ], 500);
+        }
     }
 
     // detail() stays the same 

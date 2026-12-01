@@ -3,6 +3,8 @@
     data-header-styles="light" data-menu-styles="light" data-toggled="close">
 
 <head>
+      <link rel="shortcut icon" type="image/png" href="{{ asset('assets/img/logo/fav-icon.jfif') }}">
+
 
     <!-- Meta Data -->
     <meta charset="UTF-8">
@@ -26,13 +28,8 @@
     <link href="{{ asset('backpanel/assets/css/styles.min.css') }}" rel="stylesheet">
 
     <!-- Icons Css -->
-    <link href="{{ asset('backpanel/assets/css/icons.min.css') }}" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/fontawesome.min.css"
-        integrity="sha512-d0olNN35C6VLiulAobxYHZiXJmq+vl+BGIgAxQtD5+kqudro/xNMvv2yIHAciGHpExsIbKX3iLg+0B6d0k4+ZA=="
-        crossorigin="anonymous" referrerpolicy="no-referrer" />
 
-            <link rel="shortcut icon" type="image/png" href="{{ asset('assets/img/logo/fav-icon.jfif') }}">
-
+          
 
 </head>
 <style>
