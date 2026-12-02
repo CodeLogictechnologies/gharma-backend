@@ -208,6 +208,17 @@ class ApiAuthController extends Controller
             ], 403);
         }
 
+        $profile = DB::table('profiles')
+                ->where('user_id', $user->id)
+                ->first();
+
+            if (!$profile || $profile->status !== 'Y') {
+                return response()->json([
+                    'type'    => 'error',
+                    'message' => 'Your account has been deleted or deactivated.',
+                ], 403);
+            }
+
         $user = JWTAuth::setToken($token)->authenticate();
 
         $roles     = $user->getRoleNames();
@@ -627,4 +638,50 @@ class ApiAuthController extends Controller
             ],
         ], $this->profileStatus($user)));
     }
+
+  public function deleteProfile(Request $request)
+{
+    $user = auth('api')->user();
+
+    if (!$user) {
+        return response()->json([
+            'type'    => 'error',
+            'message' => 'Unauthenticated.',
+        ], 401);
+    }
+
+    try {
+        DB::beginTransaction();
+
+        $affected = DB::table('profiles')
+            ->where('user_id', $user->id)
+            ->where('status', '!=', 'N')   
+            ->update(['status' => 'N']);
+
+        if ($affected === 0) {
+            DB::rollBack();
+            return response()->json([
+                'type'    => 'error',
+                'message' => 'Profile not found or already deleted.',
+            ], 404);
+        }
+
+        DB::commit();
+
+        auth('api')->logout();
+
+        return response()->json([
+            'type'    => 'success',
+            'message' => 'User profile deleted successfully.',
+        ]);
+    } catch (\Throwable $e) {
+        DB::rollBack();
+        \Log::error('deleteProfile failed: ' . $e->getMessage());
+
+        return response()->json([
+            'type'    => 'error',
+            'message' => 'Something went wrong.',
+        ], 500);
+    }
+}
 }

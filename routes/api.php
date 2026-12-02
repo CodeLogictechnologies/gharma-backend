@@ -101,6 +101,10 @@ Route::middleware('auth:api')->group(function () {
     Route::post('refresh',         [ApiAuthController::class, 'refresh']);
     Route::get('user/detail',               [ApiAuthController::class, 'userDetail']);
     Route::post('user/update',        [ApiAuthController::class, 'updateProfile']);
+    Route::delete('user', [ApiAuthController::class, 'deleteProfile']);
+
+
+
 
     Route::post('/eswea/transaction', [TransactionController::class, 'saveEsewaTransaction']);
     Route::post('/khalti/transaction', [TransactionController::class, 'saveKhaltiTransaction']);

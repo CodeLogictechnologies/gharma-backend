@@ -59,7 +59,7 @@ class SalesVoucher extends Model
                     'u.phone'
                 )
                 ->whereRaw($cond, $bindings)
-                ->groupBy('om.id', 'u.name', 'om.created_at', 'om.voucher_number', 'u.email', 'u.phone')
+                ->groupBy('om.id', 'u.name', 'om.created_at','om.sales_vouchers_date_nep', 'om.voucher_number', 'u.email', 'u.phone')
                 ->orderBy('om.created_at', 'desc');
 
             $filteredCount = DB::query()
