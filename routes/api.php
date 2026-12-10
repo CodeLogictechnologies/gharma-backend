@@ -182,7 +182,6 @@ Route::middleware('auth:api')->group(function () {
         Route::get('/admin/chat/thread/{user}', [APIChatController::class, 'thread']);
         Route::post('/admin/chat/reply',        [APIChatController::class, 'store']);
     });
-
     Route::get('/driver/orderlist/', [BackPanelAssignDriverController::class, 'getOrderListAll']);
     // Route::get('/driver/orderlist/datewise',       [BackPanelAssignDriverController::class, 'getOrderListDatewise']);
     Route::get('/driver/getorderlist', [BackPanelAssignDriverController::class, 'getOrderList']);
