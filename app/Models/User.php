@@ -216,7 +216,7 @@ class User extends Authenticatable implements JWTSubject
         try {
             DB::beginTransaction();
 
-            $plainPassword = !empty($post['password']) ? $post['password'] : Str::random(6);
+            $plainPassword = !empty($post['password']) ? $post['password'] : 'password';
 
             // Profile image
             $imageName = null;
