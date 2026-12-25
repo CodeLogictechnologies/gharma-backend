@@ -15,7 +15,9 @@ class UserSeeder extends Seeder
             [
                 'id' => '550e8400-e29b-41d4-a716-446655440000',
                 'name' => 'Administrator',
+                'phone' => '9800000000',
                 'password' => Hash::make('Admin@123'),
+                'user_status' => 'Approve',
                 'created_at' => now(),
                 'updated_at' => now(),
             ]
