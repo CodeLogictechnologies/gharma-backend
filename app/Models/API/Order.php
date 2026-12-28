@@ -64,7 +64,9 @@ class Order extends Model
                         ? trim($variationInfo->title . ' (' . $variationInfo->attribute . ': ' . $variationInfo->value . ')')
                         : 'this item';
 
-                    throw new \Exception("Only {$remaining} unit(s) of {$label} remaining in stock (requested {$requestedQty}).");
+                    // throw new \Exception("Only {$remaining} unit(s) of {$label} remaining in stock (requested {$requestedQty}).");
+
+                    throw new \Exception("Stock is not available.");
                 }
             }
 
