@@ -170,17 +170,17 @@ class OrderController extends Controller
                     ->where('orgid', session('orgid'))
                     ->value('device_token');
 
-                if ($token) {
-                    $firebase->sendNotification(
-                        $token,
-                        "Order Update",
-                        "Your order status changed to " . $request->status,
-                        [
-                            'order_id' => $request->id,
-                            'status'   => $request->status
-                        ]
-                    );
-                }
+                // if ($token) {
+                //     $firebase->sendNotification(
+                //         $token,
+                //         "Order Update",
+                //         "Your order status changed to " . $request->status,
+                //         [
+                //             'order_id' => $request->id,
+                //             'status'   => $request->status
+                //         ]
+                //     );
+                // }
             } catch (\Exception $e) {
                 \Log::warning('Firebase notification failed: ' . $e->getMessage());
             }
