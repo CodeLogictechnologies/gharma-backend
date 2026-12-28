@@ -345,6 +345,37 @@ class SalesVoucher extends Model
         try {
             DB::beginTransaction();
 
+            // ── Stock validation: requested qty must not exceed available stock ──
+            $requestedByVariation = [];
+            foreach ($post['items'] as $item) {
+                $vid = $item['variation_id'] ?? null;
+                if (!$vid) continue;
+                $requestedByVariation[$vid] = ($requestedByVariation[$vid] ?? 0) + (float) ($item['qty'] ?? 0);
+            }
+
+            foreach ($requestedByVariation as $variationId => $requestedQty) {
+                if ($requestedQty <= 0) continue;
+
+                $remaining = Itemvariation::remainingStock(
+                    $variationId,
+                    $post['orgid'],
+                    $post['id'] ?? null
+                );
+
+                if ($requestedQty > $remaining) {
+                    $variation = DB::table('itemvariations as iv')
+                        ->join('items as i', 'i.id', '=', 'iv.item_id')
+                        ->where('iv.id', $variationId)
+                        ->select('i.title', 'iv.attribute', 'iv.value')
+                        ->first();
+                    $label = $variation
+                        ? trim($variation->title . ' (' . $variation->attribute . ': ' . $variation->value . ')')
+                        : 'this item';
+
+                    throw new \Exception("Only {$remaining} unit(s) of {$label} remaining in stock (requested {$requestedQty}).");
+                }
+            }
+
             if (!empty($post['id'])) {
                 $post['voucher_no'] = DB::table('order_masters')
                     ->where('id', $post['id'])

@@ -125,7 +125,7 @@ class OrderController extends Controller
         return view('backend.order.view', $data);
     }
 
-    public function updateStatus(Request $request, FirebaseService $firebase)
+    public function updateStatus(Request $request)
     {
         if (!auth()->user()->can('edit.order')) {
             return response()->json([
