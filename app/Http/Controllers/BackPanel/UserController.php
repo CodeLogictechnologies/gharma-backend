@@ -189,7 +189,6 @@ class UserController extends Controller
 
             $rules = [
                 'full_name' => 'required|min:3|max:255',
-                'last_name'  => 'required|max:255',
                 'phone'      => 'required|min:5|max:20',
                 'address'    => 'required',
                 'email'      => [
@@ -201,21 +200,18 @@ class UserController extends Controller
                         }
                     },
                 ],
-                'username'  => 'required',
                 'gender'    => 'required',
                 'role_type' => 'required|in:Wholesaler,Retailer',
                 'image'     => 'nullable|mimes:jpg,jpeg,png|max:2048',
             ];
 
             $messages = [
-                'full_name.required' => 'Please enter first name',
-                'full_name.min'      => 'First name must be at least 3 characters',
-                'last_name.required'  => 'Please enter last name',
+                'full_name.required' => 'Please enter Full name',
+                'full_name.min'      => 'Full name must be at least 3 characters',
                 'phone.required'      => 'Phone number is required',
                 'address.required'    => 'Address is required',
                 'email.required'      => 'Email is required',
                 'email.email'         => 'Please enter a valid email',
-                'username.required'   => 'Username is required',
                 'gender.required'     => 'Gender is required',
                 'role_type.required'  => 'Please select Wholesaler or Retailer',
                 'role_type.in'        => 'Please select Wholesaler or Retailer',
@@ -250,8 +246,13 @@ class UserController extends Controller
             $newUuid = User::saveData($post);
             if (!$newUuid) throw new Exception('Could not save customer', 1);
 
-            $fullName = trim($post['full_name'] . ' ' . ($post['middle_name'] ?? '') . ' ' . $post['last_name']);
-            $fullName = preg_replace('/\s+/', ' ', $fullName);
+            $customerType = strtolower($request->role_type);
+            DB::table('profiles')->where('user_id', $newUuid)->update([
+                'type'       => $customerType,
+                'updated_at' => now(),
+            ]);
+
+            $fullName = preg_replace('/\s+/', ' ', trim($post['full_name']));
 
             $type    = 'success';
             $message = 'Customer created successfully';

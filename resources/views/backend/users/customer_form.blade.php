@@ -19,34 +19,13 @@
     <form action="{{ route('user.customer.save') }}" method="POST" id="addCustomerForm" enctype="multipart/form-data">
         @csrf
 
-        {{-- Name Fields --}}
+        {{-- Name, Email, Phone --}}
         <div class="row mb-2">
             <div class="col-md-4">
-                <label for="ac_first_name" class="form-label">First Name <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" name="first_name" id="ac_first_name"
-                    placeholder="Enter first name">
-                <div class="invalid-feedback">Enter first name</div>
-            </div>
-            <div class="col-md-4">
-                <label for="ac_middle_name" class="form-label">Middle Name</label>
-                <input type="text" class="form-control" name="middle_name" id="ac_middle_name"
-                    placeholder="Enter middle name">
-            </div>
-            <div class="col-md-4">
-                <label for="ac_last_name" class="form-label">Last Name <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" name="last_name" id="ac_last_name"
-                    placeholder="Enter last name">
-                <div class="invalid-feedback">Enter last name</div>
-            </div>
-        </div>
-
-        {{-- Username, Email, Phone --}}
-        <div class="row mb-2">
-            <div class="col-md-4">
-                <label for="ac_username" class="form-label">Username <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" name="username" id="ac_username"
-                    placeholder="Enter username">
-                <div class="invalid-feedback">Enter username</div>
+                <label for="ac_full_name" class="form-label">Full Name <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" name="full_name" id="ac_full_name"
+                    placeholder="Enter full name">
+                <div class="invalid-feedback">Enter full name</div>
             </div>
             <div class="col-md-4">
                 <label for="ac_email" class="form-label">Email <span class="text-danger">*</span></label>
@@ -183,9 +162,7 @@
     $('#addCustomerForm').validate({
         ignore: [],
         rules: {
-            first_name: 'required',
-            last_name:  'required',
-            username:   'required',
+            full_name: 'required',
             email: {
                 required: true,
                 email:    true
@@ -196,9 +173,7 @@
             role_type: 'required'
         },
         messages: {
-            first_name: 'Enter first name',
-            last_name:  'Enter last name',
-            username:   'Enter username',
+            full_name: 'Enter full name',
             email: {
                 required: 'Enter email',
                 email:    'Enter a valid email'
