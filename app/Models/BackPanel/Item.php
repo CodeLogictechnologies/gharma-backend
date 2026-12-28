@@ -92,6 +92,47 @@ class Item extends Model
             : (float) config('vat.default');
     }
 
+    /* ── Compute retailer price before/after discount (incl. excise & VAT) ── */
+    private static function retailerPriceBreakdown(
+        float $price,
+        array $post,
+        ?string $discountType,
+        ?float $discountPercentage,
+        ?float $discountAmount
+    ): array {
+        $vatStatus  = !empty($post['vat_status']) ? 'Y' : 'N';
+        $vatPercent = (float) ($post['vat_percent'] ?? 0);
+
+        $exciseStatus     = !empty($post['excise_status']) ? 'Y' : 'N';
+        $exciseType       = $post['excise_type'] ?? null;
+        $excisePercentage = (float) ($post['excise_percentage'] ?? 0);
+        $exciseValue      = (float) ($post['excise_value'] ?? 0);
+
+        $discount = 0;
+        if ($discountType === 'percentage') {
+            $discount = ($price * (float) $discountPercentage) / 100;
+        } elseif ($discountType === 'fixed') {
+            $discount = (float) $discountAmount;
+        }
+
+        $excise = 0;
+        if ($exciseStatus === 'Y') {
+            $excise = ($exciseType === 'percentage')
+                ? ($price * $excisePercentage) / 100
+                : $exciseValue;
+        }
+
+        $subTotalBefore = $price + $excise;
+        $vatBefore      = ($vatStatus === 'Y') ? ($subTotalBefore * $vatPercent) / 100 : 0;
+        $beforeDiscount = $subTotalBefore + $vatBefore;
+
+        $subTotalAfter = ($price - $discount) + $excise;
+        $vatAfter      = ($vatStatus === 'Y') ? ($subTotalAfter * $vatPercent) / 100 : 0;
+        $afterDiscount = $subTotalAfter + $vatAfter;
+
+        return [round($beforeDiscount, 2), round($afterDiscount, 2)];
+    }
+
     public static function list(array $post)
     {
         $orgid   = $post['orgid'] ?? '';
@@ -386,80 +427,39 @@ class Item extends Model
                             ]);
 
                             if ($price > 0) {
+                                [$priceBeforeDiscount, $priceAfterDiscount] = self::retailerPriceBreakdown(
+                                    $price,
+                                    $post,
+                                    $discountType,
+                                    $discount,
+                                    $discountAmount
+                                );
 
-                                if (!empty($post['price'])) {
-                                    $price = (float) $post['price'];
-                                }
+                                $payload = [
+                                    'price'                 => $price,
+                                    'price_before_discount' => $priceBeforeDiscount,
+                                    'price_after_discount'  => $priceAfterDiscount,
+                                    'updatedby'             => $post['userid'],
+                                    'updated_at'            => Carbon::now(),
+                                ];
 
-                                // Discount
-                                $discount = 0;
-                                if (!empty($post['discount_type'])) {
-
-                                    if ($post['discount_type'] == 'percentage') {
-                                        $discount = ($price * (float)$post['discount_percentage']) / 100;
-                                    } else {
-                                        $discount = (float)($post['discount_amount'] ?? 0);
-                                    }
-                                }
-
-                                // Excise
-                                $excise = 0;
-                                if (!empty($post['excise_status'])) {
-                                    if ($post['excise_status'] == 1) {
-                                        if ($post['excise_type'] == 'percentage') {
-                                            $excise = ($price * (float)$post['excise_percentage']) / 100;
-                                        } else {
-                                            $excise = (float)($post['excise_value'] ?? 0);
-                                        }
-                                    }
-                                }
-
-                                // Before Discount
-                                $subTotalBefore = $price + $excise;
-                                $vatBefore = 0;
-
-                                if (!empty($post['vat_status'])) {
-                                    if ($post['vat_status'] == 1) {
-                                        $vatBefore = ($subTotalBefore * (float)$post['vat_percent']) / 100;
-                                    }
-                                }
-
-                                $priceBeforeDiscount = $subTotalBefore + $vatBefore;
-
-                                // After Discount
-                                $subTotalAfter = ($price - $discount) + $excise;
-                                $vatAfter = 0;
-
-                                if (!empty($post['vat_status'])) {
-                                    if ($post['vat_status'] == 1) {
-                                        $vatAfter = ($subTotalAfter * (float)$post['vat_percent']) / 100;
-                                    }
-                                }
-
-                                $priceAfterDiscount = $subTotalAfter + $vatAfter;
-
-
-                                $rpExists = DB::table('retailer_prices')
+                                $rpExisting = DB::table('retailer_prices')
                                     ->where('itemid', $itemId)
                                     ->where('variation_id', $varId)
                                     ->where('status', 'Y')
-                                    ->exists();
+                                    ->first();
 
-                                if (!$rpExists) {
-                                    DB::table('retailer_prices')->insert([
-                                        'id'           => (string) Str::uuid(),
-                                        'orgid'        => $post['orgid'] ?? null,
-                                        'itemid'       => $itemId,
-                                        'variation_id' => $varId,
-                                        'price'        => $price,
-                                        'price_before_discount' => round($priceBeforeDiscount, 2),
-                                        'price_after_discount'  => round($priceAfterDiscount, 2),
-                                        'status'       => 'Y',
-                                        'postedby'     => $post['userid'],
-                                        'updatedby'    => $post['userid'],
-                                        'created_at'   => Carbon::now(),
-                                        'updated_at'   => Carbon::now(),
-                                    ]);
+                                if ($rpExisting) {
+                                    DB::table('retailer_prices')->where('id', $rpExisting->id)->update($payload);
+                                } else {
+                                    $payload['id']           = (string) Str::uuid();
+                                    $payload['orgid']        = $post['orgid'] ?? null;
+                                    $payload['itemid']       = $itemId;
+                                    $payload['variation_id'] = $varId;
+                                    $payload['status']       = 'Y';
+                                    $payload['postedby']     = $post['userid'];
+                                    $payload['created_at']   = Carbon::now();
+                                    DB::table('retailer_prices')->insert($payload);
                                 }
                             }
                         }
@@ -761,17 +761,27 @@ class Item extends Model
                         ];
 
                         if ($price > 0) {
+                            [$priceBeforeDiscount, $priceAfterDiscount] = self::retailerPriceBreakdown(
+                                $price,
+                                $post,
+                                $discountType,
+                                $discount,
+                                $discountAmount
+                            );
+
                             $priceRows[] = [
-                                'id'           => (string) Str::uuid(),
-                                'orgid'        => $post['orgid'] ?? null,
-                                'itemid'       => $itemId,
-                                'variation_id' => $varId,
-                                'price'        => $price,
-                                'status'       => 'Y',
-                                'postedby'     => $post['userid'],
-                                'updatedby'    => $post['userid'],
-                                'created_at'   => Carbon::now(),
-                                'updated_at'   => Carbon::now(),
+                                'id'                    => (string) Str::uuid(),
+                                'orgid'                 => $post['orgid'] ?? null,
+                                'itemid'                => $itemId,
+                                'variation_id'          => $varId,
+                                'price'                 => $price,
+                                'price_before_discount' => $priceBeforeDiscount,
+                                'price_after_discount'  => $priceAfterDiscount,
+                                'status'                => 'Y',
+                                'postedby'              => $post['userid'],
+                                'updatedby'             => $post['userid'],
+                                'created_at'            => Carbon::now(),
+                                'updated_at'            => Carbon::now(),
                             ];
                         }
                     }
