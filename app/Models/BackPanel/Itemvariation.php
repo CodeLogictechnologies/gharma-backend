@@ -53,7 +53,7 @@ class Itemvariation extends Model
         return Inventory::stockAggregateQuery()
             ->where('i.orgid', $orgid)
             ->where('i.status', 'Y')
-            ->whereRaw('(pvi.total_qty - COALESCE(o.total_sold, 0)) > 0')
+            ->whereRaw('(pvi.total_qty - COALESCE(pr.total_returned, 0) - (COALESCE(o.total_sold, 0) - COALESCE(sr.total_returned, 0))) > 0')
             ->pluck('iv.id')
             ->unique()
             ->values();
@@ -67,7 +67,7 @@ class Itemvariation extends Model
         $row = Inventory::stockAggregateQuery()
             ->where('i.orgid', $orgid)
             ->where('iv.id', $variationId)
-            ->select(DB::raw('pvi.total_qty - COALESCE(o.total_sold, 0) as remaining'))
+            ->select(DB::raw('GREATEST(pvi.total_qty - COALESCE(pr.total_returned, 0) - (COALESCE(o.total_sold, 0) - COALESCE(sr.total_returned, 0)), 0) as remaining'))
             ->first();
 
         $remaining = $row ? (float) $row->remaining : 0.0;

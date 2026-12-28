@@ -6,6 +6,7 @@ use App\Models\API\Cart as APICart;
 use App\Models\Cart;
 use App\Models\API\OrderDetail;
 use App\Models\API\OrderMaster;
+use App\Models\BackPanel\Itemvariation;
 use App\Models\OrderStatus;
 use App\Models\BackPanel\Order as BackPanelOrder;
 use Illuminate\Database\Eloquent\Model;
@@ -38,6 +39,34 @@ class Order extends Model
             $grandExcise   = 0;
             $grandVat      = 0;
             $grandTotal    = 0;
+
+            // ── Stock validation: requested qty must not exceed available stock ──
+            $requestedByVariation = [];
+            foreach ($post['items'] as $item) {
+                $vid = $item['variation_id'] ?? null;
+                if (!$vid) continue;
+                $requestedByVariation[$vid] = ($requestedByVariation[$vid] ?? 0) + (float) ($item['quantity'] ?? 0);
+            }
+
+            foreach ($requestedByVariation as $variationId => $requestedQty) {
+                if ($requestedQty <= 0) continue;
+
+                $remaining = Itemvariation::remainingStock($variationId, $post['orgid']);
+
+                if ($requestedQty > $remaining) {
+                    $variationInfo = DB::table('itemvariations as iv')
+                        ->join('items as i', 'i.id', '=', 'iv.item_id')
+                        ->where('iv.id', $variationId)
+                        ->select('i.title', 'iv.attribute', 'iv.value')
+                        ->first();
+
+                    $label = $variationInfo
+                        ? trim($variationInfo->title . ' (' . $variationInfo->attribute . ': ' . $variationInfo->value . ')')
+                        : 'this item';
+
+                    throw new \Exception("Only {$remaining} unit(s) of {$label} remaining in stock (requested {$requestedQty}).");
+                }
+            }
 
 
             foreach ($post['items'] as $item) {
