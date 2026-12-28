@@ -1,4 +1,4 @@
-import * as React from "react";
+wimport * as React from "react";
 
 function IconCurrencyLitecoin({
   size = 24,
