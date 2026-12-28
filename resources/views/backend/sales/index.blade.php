@@ -292,7 +292,7 @@
 
                         // Prefill Username with whatever the user typed in the customer search box
                         if (typedName) {
-                            $('#ac_first_name').val(typedName);
+                            $('#ac_full_name').val(typedName);
                         }
 
                         var modalEl = document.getElementById('addCustomerModal');

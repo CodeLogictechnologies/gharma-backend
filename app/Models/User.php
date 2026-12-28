@@ -272,6 +272,20 @@ class User extends Authenticatable implements JWTSubject
 
             $user = User::find($newUuid);
 
+            // Resolve role from type for registrations that don't pass roles[] explicitly
+            if (!empty($post['type']) && empty($post['roles']) && empty($post['role'])) {
+                $typeRoleName = match (strtolower($post['type'])) {
+                    'retailer'   => 'Retailer',
+                    'wholesaler' => 'Wholesaler',
+                    default      => null,
+                };
+                if ($typeRoleName) {
+                    $post['role'] = DB::table('roles')
+                        ->whereRaw('LOWER(name) = ?', [strtolower($typeRoleName)])
+                        ->value('id');
+                }
+            }
+
             // Assign roles — support array of role IDs from admin form
             if (!empty($post['roles']) && is_array($post['roles'])) {
                 $roleNames = DB::table('roles')
@@ -283,10 +297,6 @@ class User extends Authenticatable implements JWTSubject
                 }
             } elseif (!empty($post['role'])) {
                 $user->assignRole($post['role']);
-            }
-
-            if (!empty($post['type'])) {
-                $post['role'] = $post['type'] == 'retailer' ? '550e8400-e29b-41d4-a716-446655440003' : '550e8400-e29b-41d4-a716-446655440002';
             }
 
 
@@ -586,7 +596,15 @@ class User extends Authenticatable implements JWTSubject
                 ->join('profiles as p', 'p.user_id', '=', 'u.id')
                 ->where('p.status', 'Y')
                 ->where('p.orgid', $post['orgid'])
-                ->select('u.id', DB::raw("CONCAT(p.first_name, ' ', p.middle_name, ' ', p.last_name) as username"), 'p.type as profile_type')
+                ->select(
+                    'u.id',
+                    DB::raw("COALESCE(
+                        NULLIF(TRIM(p.full_name), ''),
+                        NULLIF(TRIM(CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name)), ''),
+                        u.name
+                    ) as username"),
+                    'p.type as profile_type'
+                )
                 ->addSelect([
                     'customer_type' => DB::table('model_has_roles as mhr')
                         ->join('roles as r', 'r.id', '=', 'mhr.role_id')
