@@ -253,7 +253,8 @@ class SalesController extends Controller
 
                     return response()->json([
                         'type'    => 'error',
-                        'message' => "Only {$remaining} unit(s) of {$label} remaining in stock (requested {$qty}).",
+                        // 'message' => "Only {$remaining} unit(s) of {$label} remaining in stock (requested {$qty}).",
+                        'message' => "Stock is not available.",
                     ]);
                 }
             }
